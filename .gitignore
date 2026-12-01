@@ -1,0 +1,7 @@
+build/
+*.exe
+*.o
+*.obj
+csopesy-backing-store.txt
+csopesy-log.txt
+.vscode/
