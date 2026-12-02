@@ -25,8 +25,8 @@ struct MemoryStats {
     std::uint64_t numPagedOut = 0;
 };
 
-// Demand paging memory manager with pre-allocated emulated physical RAM and
-// backing store eviction.
+// Demand paging memory manager with pre-allocated emulated physical RAM,
+// LRU page replacement, and csopesy-backing-store.txt persistence.
 class MemoryManager {
 public:
     explicit MemoryManager(std::string backingStorePath = "csopesy-backing-store.txt");
@@ -59,7 +59,6 @@ private:
         std::string name;
         std::size_t memSize = 0;
         std::vector<PageTableEntry> pageTable;
-        std::vector<std::uint8_t> flatFallback; // Phase 0 stub storage; unused once demand paging is active
     };
 
     int ensurePageLoadedLocked(int pid, ProcessMemory& proc, std::size_t virtualPage);
