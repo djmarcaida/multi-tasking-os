@@ -5,3 +5,5 @@ build/
 csopesy-backing-store.txt
 csopesy-log.txt
 .vscode/
+csopesy-mo1-process-scheduler/
+
