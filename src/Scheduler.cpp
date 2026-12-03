@@ -4,6 +4,17 @@
 #include <chrono>
 #include <unordered_set>
 
+namespace {
+
+// How often the clock thread rewrites csopesy-backing-store.txt while pages are moving.
+// Writing it on every page fault slowed the emulator as the file grew.
+constexpr auto kBackingStoreFlushInterval = std::chrono::milliseconds(250);
+// A flush may use at most 1/(1+N) of the clock thread's time, so very large stores
+// (e.g. 64 KB frames) are written less often instead of slowing every tick.
+constexpr int kFlushIdleFactor = 9;
+
+}  // namespace
+
 Scheduler::Scheduler(const Config& config)
     : config_(config),
       cores_(config.numCpu),
@@ -34,6 +45,7 @@ void Scheduler::stop() {
         if (thread.joinable()) thread.join();
     }
     coreThreads_.clear();
+    memoryManager_.flushBackingStore();
 }
 
 std::shared_ptr<Process> Scheduler::createProcess(const std::string& name, std::size_t memSize) {
@@ -137,6 +149,7 @@ void Scheduler::clockLoop() {
     using Clock = std::chrono::steady_clock;
     const auto tickLength = std::chrono::milliseconds(config_.tickMs);
     auto nextTick = Clock::now();
+    auto nextStoreFlush = Clock::now() + kBackingStoreFlushInterval;
 
     while (!stopping_) {
         {
@@ -168,6 +181,14 @@ void Scheduler::clockLoop() {
             // Refill freed cores right away so screen -ls between ticks doesn't
             // report a core as idle while processes wait in the ready queue.
             dispatchLocked();
+        }
+
+        if (Clock::now() >= nextStoreFlush) {
+            const auto flushStart = Clock::now();
+            memoryManager_.flushBackingStore();
+            const auto flushEnd = Clock::now();
+            nextStoreFlush = flushEnd + std::max<Clock::duration>(kBackingStoreFlushInterval,
+                                                                  (flushEnd - flushStart) * kFlushIdleFactor);
         }
 
         if (config_.tickMs > 0) {

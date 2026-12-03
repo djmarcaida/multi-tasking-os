@@ -41,6 +41,11 @@ public:
     std::size_t getProcessResidentBytes(int pid) const;
     MemoryStats getStats() const;
 
+    // Writes csopesy-backing-store.txt if pages moved since the last flush. Page faults
+    // never touch the file; the scheduler calls this periodically and on shutdown.
+    // The file write happens outside mutex_, so cores are not blocked by disk I/O.
+    void flushBackingStore();
+
 private:
     struct PageTableEntry {
         bool valid = false;
@@ -66,6 +71,9 @@ private:
     void writeByteLocked(int pid, ProcessMemory& proc, std::uint64_t virtualAddr, std::uint8_t byte);
 
     mutable std::mutex mutex_;
+    // Serializes flushes so an older snapshot never overwrites a newer one.
+    // Lock order: flushMutex_ before mutex_.
+    std::mutex flushMutex_;
     std::size_t maxOverallMem_ = 0;
     std::size_t memPerFrame_ = 64;
     std::vector<std::uint8_t> ram_;

@@ -7,6 +7,7 @@ MemoryManager::MemoryManager(std::string backingStorePath)
     : backingStore_(std::move(backingStorePath)) {}
 
 void MemoryManager::initialize(std::size_t maxOverallMem, std::size_t memPerFrame) {
+    std::lock_guard<std::mutex> flushLock(flushMutex_);  // reset() writes the file too
     std::lock_guard<std::mutex> lock(mutex_);
     maxOverallMem_ = maxOverallMem;
     memPerFrame_ = memPerFrame > 0 ? memPerFrame : 64;
@@ -112,6 +113,18 @@ MemoryStats MemoryManager::getStats() const {
     stats.numPagedIn = numPagedIn_;
     stats.numPagedOut = numPagedOut_;
     return stats;
+}
+
+void MemoryManager::flushBackingStore() {
+    std::lock_guard<std::mutex> flushLock(flushMutex_);
+    std::optional<std::string> text;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        text = backingStore_.renderIfChanged();
+    }
+    if (text) {
+        backingStore_.writeFile(*text);
+    }
 }
 
 int MemoryManager::ensurePageLoadedLocked(int pid, ProcessMemory& proc, std::size_t virtualPage) {

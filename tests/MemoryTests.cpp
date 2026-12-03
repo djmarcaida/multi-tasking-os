@@ -74,9 +74,19 @@ int main() {
         check(s.numPagedIn == 3, "expected 3 pages in");
         check(s.usedMemoryBytes + s.freeMemoryBytes == s.totalMemoryBytes, "used + free == total");
 
+        // Page faults must not rewrite the file themselves (that serialized every core
+        // on disk I/O); the file catches up on the next flush.
+        check(readFileText(testStore).find("PID:") == std::string::npos,
+              "eviction alone must not rewrite the backing store file");
+        mm.flushBackingStore();
         const std::string storeText = readFileText(testStore);
         check(storeText.find("PID: 1 | Process: p01 | Page: 1") != std::string::npos,
-              "backing store text file must record evicted p01 page 1");
+              "backing store text file must record evicted p01 page 1 after flush");
+        // 5678 = 0x162E, stored little-endian at the start of page 1.
+        check(storeText.find("PID: 1 | Process: p01 | Page: 1 | Bytes: 2E 16 00 00") != std::string::npos,
+              "page bytes must be written as uppercase two-digit hex");
+        check(storeText.rfind("# CSOPESY Backing Store (1 page(s) stored)\n", 0) == 0,
+              "file must start with the page-count header");
 
         // Reload p01 page 1 from backing store and verify data survived intact
         std::uint16_t reloaded = 0;
@@ -88,8 +98,15 @@ int main() {
         mm.releaseProcessMemory(2);
         s = mm.getStats();
         check(s.usedMemoryBytes == 0 && s.freeMemoryBytes == 128, "all frames freed after release");
+        mm.flushBackingStore();
         check(readFileText(testStore).find("PID:") == std::string::npos,
               "backing store must have no lingering pages after release");
+
+        // A flush with nothing changed since the last one must not touch the file.
+        std::error_code ec;
+        std::filesystem::remove(testStore, ec);
+        mm.flushBackingStore();
+        check(!std::filesystem::exists(testStore), "flush with no changes must not rewrite the file");
     }
 
     // 3. Cross-page unaligned uint16 access AND extreme 1-frame thrashing
