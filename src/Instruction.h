@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -42,3 +43,20 @@ struct ParsedProgram {
 // FOR loops are nested at most three deep.
 std::vector<Instruction> generateProgram(std::uint64_t lines, std::uint32_t seed,
                                          std::size_t memorySize = 256);
+
+// Produces the same program as generateProgram one top-level piece at a time (a single
+// instruction, or one FOR block with its whole body), so a process holds only a few dozen
+// instructions however large its line count is.
+class InstructionStream {
+public:
+    InstructionStream(std::uint64_t lines, std::uint32_t seed, std::size_t memorySize);
+
+    // Replaces `out` with the next piece in preorder. Returns false (and leaves `out` empty)
+    // once every line has been produced.
+    bool next(std::vector<Instruction>& out);
+
+private:
+    std::mt19937 rng_;
+    std::size_t memorySize_;
+    std::uint64_t remaining_;
+};

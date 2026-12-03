@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <ctime>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -55,6 +56,7 @@ private:
     };
 
     void load();
+    bool loadNextChunk();
     void executeNext(int core, std::uint64_t tick, MemoryManager& memory);
     void execute(const Instruction& ins, int core, std::uint64_t tick, MemoryManager& memory);
     bool readVar(std::uint8_t slot, MemoryManager& memory, std::uint16_t& outVal);
@@ -83,5 +85,7 @@ private:
     std::vector<Instruction> program_;
     std::vector<std::string> stringPool_;
     std::vector<Frame> frames_;
+    // Generated processes pull their program from here one top-level piece at a time.
+    std::optional<InstructionStream> stream_;
     bool loaded_ = false;
 };

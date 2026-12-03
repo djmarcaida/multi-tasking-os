@@ -11,33 +11,40 @@ constexpr std::uint64_t kMaxForBody = 8;
 constexpr std::uint16_t kMaxLiteral = 500;
 constexpr std::uint16_t kMaxSleepTicks = 10;
 
+// Writes generated instructions into `out`, drawing from a caller-owned RNG so that a program
+// can be produced all at once or one top-level piece at a time with the same result.
 class Generator {
 public:
-    Generator(std::uint32_t seed, std::size_t memorySize, std::vector<Instruction>& out)
-        : rng_(seed), memorySize_(memorySize), out_(out) {}
+    Generator(std::mt19937& rng, std::size_t memorySize, std::vector<Instruction>& out)
+        : rng_(rng), memorySize_(memorySize), out_(out) {}
 
     // Appends instructions whose executed length is exactly `budget`.
     void emit(std::uint64_t budget, int depth) {
         while (budget > 0) {
-            if (depth < kMaxForDepth && budget >= 2 && roll(0, 99) < 10) {
-                const std::uint32_t repeats = roll(2, kMaxForRepeats);
-                const std::uint64_t maxBody = std::min<std::uint64_t>(budget / repeats, kMaxForBody);
-                if (maxBody >= 1) {
-                    const std::uint64_t body = roll(1, static_cast<std::uint32_t>(maxBody));
-                    const std::size_t at = out_.size();
-                    Instruction loop;
-                    loop.op = OpCode::For;
-                    loop.a.value = static_cast<std::uint16_t>(repeats);
-                    out_.push_back(loop);
-                    emit(body, depth + 1);
-                    out_[at].bodyLen = static_cast<std::uint32_t>(out_.size() - at - 1);
-                    budget -= repeats * body;
-                    continue;
-                }
-            }
-            out_.push_back(leaf());
-            --budget;
+            budget -= emitOne(budget, depth);
         }
+    }
+
+    // Appends one piece (a leaf, or a FOR block with its whole body) and returns how many
+    // executed lines it accounts for: at least 1 and at most `budget` (which must be > 0).
+    std::uint64_t emitOne(std::uint64_t budget, int depth) {
+        if (depth < kMaxForDepth && budget >= 2 && roll(0, 99) < 10) {
+            const std::uint32_t repeats = roll(2, kMaxForRepeats);
+            const std::uint64_t maxBody = std::min<std::uint64_t>(budget / repeats, kMaxForBody);
+            if (maxBody >= 1) {
+                const std::uint64_t body = roll(1, static_cast<std::uint32_t>(maxBody));
+                const std::size_t at = out_.size();
+                Instruction loop;
+                loop.op = OpCode::For;
+                loop.a.value = static_cast<std::uint16_t>(repeats);
+                out_.push_back(loop);
+                emit(body, depth + 1);
+                out_[at].bodyLen = static_cast<std::uint32_t>(out_.size() - at - 1);
+                return repeats * body;
+            }
+        }
+        out_.push_back(leaf());
+        return 1;
     }
 
 private:
@@ -103,7 +110,7 @@ private:
         return ins;
     }
 
-    std::mt19937 rng_;
+    std::mt19937& rng_;
     std::size_t memorySize_;
     std::vector<Instruction>& out_;
 };
@@ -112,7 +119,18 @@ private:
 
 std::vector<Instruction> generateProgram(std::uint64_t lines, std::uint32_t seed,
                                          std::size_t memorySize) {
+    std::mt19937 rng(seed);
     std::vector<Instruction> program;
-    Generator(seed, memorySize, program).emit(lines, 0);
+    Generator(rng, memorySize, program).emit(lines, 0);
     return program;
+}
+
+InstructionStream::InstructionStream(std::uint64_t lines, std::uint32_t seed, std::size_t memorySize)
+    : rng_(seed), memorySize_(memorySize), remaining_(lines) {}
+
+bool InstructionStream::next(std::vector<Instruction>& out) {
+    out.clear();
+    if (remaining_ == 0) return false;
+    remaining_ -= Generator(rng_, memorySize_, out).emitOne(remaining_, 0);
+    return true;
 }

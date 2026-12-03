@@ -89,13 +89,19 @@ void Process::runTick(int core, std::uint64_t tick, std::uint64_t delayPerExec, 
 }
 
 void Process::load() {
-    program_ = generateProgram(totalLines_, seed_, memorySize_);
-    frames_.push_back({0, static_cast<std::uint32_t>(program_.size()), 0, 1});
+    stream_.emplace(totalLines_, seed_, memorySize_);
     loaded_ = true;
 }
 
+bool Process::loadNextChunk() {
+    if (!stream_ || !stream_->next(program_)) return false;
+    frames_.push_back({0, static_cast<std::uint32_t>(program_.size()), 0, 1});
+    return true;
+}
+
 void Process::executeNext(int core, std::uint64_t tick, MemoryManager& memory) {
-    while (!frames_.empty()) {
+    for (;;) {
+        if (frames_.empty() && !loadNextChunk()) break;
         Frame& frame = frames_.back();
         if (frame.pc >= frame.end) {
             if (--frame.repeatsLeft > 0) {
@@ -265,6 +271,7 @@ void Process::failMemoryViolation(const Instruction& ins) {
     program_.shrink_to_fit();
     frames_.clear();
     frames_.shrink_to_fit();
+    stream_.reset();
 }
 
 void Process::finish() {
@@ -274,4 +281,5 @@ void Process::finish() {
     program_.shrink_to_fit();
     frames_.clear();
     frames_.shrink_to_fit();
+    stream_.reset();
 }

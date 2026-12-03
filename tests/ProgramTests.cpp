@@ -221,6 +221,75 @@ int main() {
         check(proc.logs().empty(), "instructions after violation must not run");
     }
 
+    // 9. Streamed generation: the chunks concatenate to exactly generateProgram's output, and
+    //    each chunk is one small top-level piece (a leaf, or one FOR block with its body).
+    {
+        const auto sameInstruction = [](const Instruction& x, const Instruction& y) {
+            return x.op == y.op && x.dst == y.dst && x.a.value == y.a.value && x.a.var == y.a.var &&
+                   x.b.value == y.b.value && x.b.var == y.b.var && x.address == y.address &&
+                   x.bodyLen == y.bodyLen && x.textIdx == y.textIdx &&
+                   x.ignoreDeclaration == y.ignoreDeclaration;
+        };
+        for (std::uint32_t seed = 0; seed < 200; ++seed) {
+            const std::uint64_t lines = 1 + seed * 13;
+            const std::size_t memory = 64u << (seed % 6);
+            const auto expected = generateProgram(lines, seed, memory);
+
+            InstructionStream stream(lines, seed, memory);
+            std::vector<Instruction> joined;
+            std::vector<Instruction> chunk;
+            bool chunksOk = true;
+            while (stream.next(chunk)) {
+                int depth = 0;
+                if (chunk.empty() || executedLength(chunk, 0, chunk.size(), 0, depth) == 0) chunksOk = false;
+                joined.insert(joined.end(), chunk.begin(), chunk.end());
+            }
+            check(chunksOk, "seed " + std::to_string(seed) + ": every chunk must hold at least one line");
+            check(!stream.next(chunk) && chunk.empty(), "exhausted stream must stay empty");
+            bool same = joined.size() == expected.size();
+            for (std::size_t i = 0; same && i < joined.size(); ++i) {
+                same = sameInstruction(joined[i], expected[i]);
+            }
+            check(same, "seed " + std::to_string(seed) + ": streamed program differs from generateProgram");
+        }
+
+        InstructionStream big(1'000'000, 42, 4096);
+        std::vector<Instruction> chunk;
+        std::size_t largest = 0;
+        std::uint64_t lines = 0;
+        while (big.next(chunk)) {
+            largest = std::max(largest, chunk.size());
+            int depth = 0;
+            lines += executedLength(chunk, 0, chunk.size(), 0, depth);
+        }
+        check(lines == 1'000'000, "streamed 1M-line program executes " + std::to_string(lines) + " lines");
+        check(largest <= 32, "largest streamed chunk is " + std::to_string(largest) + " instructions");
+    }
+
+    // 10. A process at the spec's max-ins (2^32) starts at once and runs in bounded memory.
+    {
+        MemoryManager mm(testStore);
+        mm.initialize(4096, 64);
+        mm.registerProcess(14, "huge", 4096);
+        Process process(14, "huge", 4096, 1ULL << 32, 9);
+        process.markDispatched(0);
+        std::uint64_t tick = 0;
+        while (tick < 20000 && process.state() != ProcessState::Finished &&
+               process.state() != ProcessState::TerminatedViolation) {
+            ++tick;
+            if (process.state() == ProcessState::Sleeping) {
+                if (tick >= process.sleepUntil()) process.markDispatched(0);
+                continue;
+            }
+            process.runTick(0, tick, 0, mm);
+        }
+        const ProcessInfo info = process.info();
+        check(info.total == (1ULL << 32), "max-ins process keeps its 2^32 line total");
+        check(info.executed > 0 && info.executed < info.total, "max-ins process runs partway through");
+        check(info.state != ProcessState::Finished && info.state != ProcessState::TerminatedViolation,
+              "max-ins process must still be alive");
+    }
+
     std::error_code ec;
     std::filesystem::remove(testStore, ec);
 
