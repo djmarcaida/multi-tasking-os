@@ -31,6 +31,7 @@ Process::Process(int id, std::string name, std::size_t memorySize, ParsedProgram
       createdAt_(std::time(nullptr)),
       totalLines_(program.totalLines),
       seed_(0),
+      isCustom_(true),
       program_(std::move(program.instructions)),
       stringPool_(std::move(program.stringPool)),
       loaded_(true) {

@@ -112,7 +112,7 @@ bool loadConfig(const std::string& path, Config& out, std::string& error,
             }
             seen.insert("scheduler");
         } else if (key == "quantum-cycles") {
-            if (!parseRange(key, value, 1, kMaxValue, config.quantumCycles, error)) return false;
+            if (!parseRange(key, value, 0, kMaxValue, config.quantumCycles, error)) return false;
             seen.insert("quantum-cycles");
         } else if (key == "batch-process-freq") {
             if (!parseRange(key, value, 1, kMaxValue, config.batchProcessFreq, error)) return false;
@@ -169,6 +169,10 @@ bool loadConfig(const std::string& path, Config& out, std::string& error,
         }
     }
 
+    if (config.scheduler == SchedulerType::RR && config.quantumCycles < 1) {
+        error = "quantum-cycles must be in [1, 4294967296] when scheduler is \"rr\", got 0.";
+        return false;
+    }
     if (config.minIns > config.maxIns) {
         error = "min-ins (" + std::to_string(config.minIns) + ") cannot exceed max-ins (" +
                 std::to_string(config.maxIns) + ").";

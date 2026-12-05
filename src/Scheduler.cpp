@@ -264,13 +264,21 @@ void Scheduler::wakeSleepersLocked() {
 }
 
 void Scheduler::dispatchLocked() {
-    for (std::size_t i = 0; i < cores_.size() && !ready_.empty(); ++i) {
+    const std::size_t maxConcurrent =
+        std::max<std::size_t>(1, config_.maxOverallMem / config_.memPerFrame);
+    std::size_t activeCount = 0;
+    for (const auto& slot : cores_) {
+        if (slot.process) ++activeCount;
+    }
+
+    for (std::size_t i = 0; i < cores_.size() && !ready_.empty() && activeCount < maxConcurrent; ++i) {
         CoreSlot& slot = cores_[i];
         if (slot.process) continue;
         slot.process = ready_.front();
         slot.quantumUsed = 0;
         ready_.pop_front();
         slot.process->markDispatched(static_cast<int>(i));
+        ++activeCount;
     }
 }
 

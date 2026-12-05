@@ -35,6 +35,7 @@ public:
     const std::string& name() const { return name_; }
     std::size_t memorySize() const { return memorySize_; }
     std::time_t createdAt() const { return createdAt_; }
+    bool isCustom() const { return isCustom_; }
 
     ProcessInfo info() const;
     std::vector<std::string> logs() const;
@@ -71,6 +72,7 @@ private:
     const std::time_t createdAt_;
     const std::uint64_t totalLines_;
     const std::uint32_t seed_;
+    const bool isCustom_ = false;
 
     mutable std::mutex mutex_;
     ProcessState state_ = ProcessState::Ready;

@@ -225,13 +225,13 @@ void Console::screenCommand(const std::string& rawLine, const std::vector<std::s
     }
 
     if (flag == "-s") {
-        if (args.size() != 4) {
+        if (args.size() != 3 && args.size() != 4) {
             std::cout << "invalid memory allocation\n";
             return;
         }
         const std::string& name = args[2];
-        std::size_t memSize = 0;
-        if (!parseMemorySize(args[3], memSize)) {
+        std::size_t memSize = config_.minMemPerProc;
+        if (args.size() == 4 && !parseMemorySize(args[3], memSize)) {
             std::cout << "invalid memory allocation\n";
             return;
         }
@@ -247,20 +247,35 @@ void Console::screenCommand(const std::string& rawLine, const std::vector<std::s
     if (flag == "-c") {
         const std::string trimmed = trim(rawLine);
         std::size_t pos = 0;
-        std::string cmdTok, flagTok, name, memTok;
+        std::string cmdTok, flagTok, name;
         if (!consumeToken(trimmed, pos, cmdTok) || !consumeToken(trimmed, pos, flagTok) ||
-            !consumeToken(trimmed, pos, name) || !consumeToken(trimmed, pos, memTok)) {
+            !consumeToken(trimmed, pos, name)) {
             std::cout << "invalid command\n";
             return;
         }
 
-        std::size_t memSize = 0;
-        if (!parseMemorySize(memTok, memSize)) {
-            std::cout << "invalid memory allocation\n";
+        std::string rest = trim(trimmed.substr(pos));
+        if (rest.empty()) {
+            std::cout << "invalid command\n";
             return;
         }
 
-        const std::string rest = trim(trimmed.substr(pos));
+        bool hasExplicitMem = false;
+        std::size_t memSize = config_.maxMemPerProc;
+        if (rest.front() != '"') {
+            hasExplicitMem = true;
+            std::string memTok;
+            if (!consumeToken(trimmed, pos, memTok)) {
+                std::cout << "invalid command\n";
+                return;
+            }
+            if (!parseMemorySize(memTok, memSize)) {
+                std::cout << "invalid memory allocation\n";
+                return;
+            }
+            rest = trim(trimmed.substr(pos));
+        }
+
         if (rest.size() < 2 || rest.front() != '"' || rest.back() != '"') {
             std::cout << "invalid command\n";
             return;
@@ -272,6 +287,20 @@ void Console::screenCommand(const std::string& rawLine, const std::vector<std::s
         if (!parseInstructions(rawInstructions, parsed, parseError)) {
             std::cout << "invalid command\n";
             return;
+        }
+
+        if (!hasExplicitMem) {
+            std::uint64_t requiredBytes = std::max<std::uint64_t>(config_.maxMemPerProc, kSymbolTableBytes);
+            for (const auto& ins : parsed.instructions) {
+                if ((ins.op == OpCode::Read || ins.op == OpCode::Write) &&
+                    ins.address <= kMaxMemoryBytes - 2) {
+                    requiredBytes = std::max<std::uint64_t>(requiredBytes, ins.address + 2);
+                }
+            }
+            memSize = kMinMemoryBytes;
+            while (memSize < requiredBytes && memSize < kMaxMemoryBytes) {
+                memSize <<= 1;
+            }
         }
 
         auto process = scheduler_->createCustomProcess(name, memSize, std::move(parsed));
@@ -293,7 +322,7 @@ void Console::screenCommand(const std::string& rawLine, const std::vector<std::s
                       << info.violationTime << ". " << info.violationAddress << " invalid.\n";
             return;
         }
-        if (!process || process->state() == ProcessState::Finished) {
+        if (!process || (process->state() == ProcessState::Finished && !process->isCustom())) {
             std::cout << "Process " << name << " not found.\n";
             return;
         }
