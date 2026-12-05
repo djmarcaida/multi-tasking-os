@@ -7,8 +7,9 @@
 
 enum class SchedulerType { FCFS, RR };
 
-constexpr std::size_t kMinMemoryBytes = 64;     // 2^6
-constexpr std::size_t kMaxMemoryBytes = 65536;  // 2^16
+constexpr std::size_t kMinMemoryBytes = 64;        // 2^6 (screen -s / -c)
+constexpr std::size_t kMinConfigMemoryBytes = 8;   // 2^3 (config.txt frames/procs)
+constexpr std::size_t kMaxMemoryBytes = 65536;     // 2^16
 
 // Parameters read from config.txt by the "initialize" command.
 struct Config {

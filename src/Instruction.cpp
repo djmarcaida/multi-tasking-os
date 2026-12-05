@@ -52,18 +52,21 @@ private:
         return std::uniform_int_distribution<std::uint32_t>(lo, hi)(rng_);
     }
 
-    std::uint8_t variable() { return static_cast<std::uint8_t>(roll(0, kMaxVars - 1)); }
+    std::uint8_t variable() {
+        const std::size_t maxSlots = std::max<std::size_t>(1, std::min<std::size_t>(kMaxVars, memorySize_ / 2));
+        return static_cast<std::uint8_t>(roll(0, static_cast<std::uint32_t>(maxSlots - 1)));
+    }
 
     std::uint16_t literal() { return static_cast<std::uint16_t>(roll(0, kMaxLiteral)); }
 
     std::uint64_t validAddress() {
-        const std::size_t effectiveSize = std::max<std::size_t>(memorySize_, kSymbolTableBytes);
-        if (effectiveSize > kSymbolTableBytes) {
+        if (memorySize_ > kSymbolTableBytes) {
             const std::uint32_t slotCount =
-                static_cast<std::uint32_t>((effectiveSize - kSymbolTableBytes) / 2);
+                static_cast<std::uint32_t>((memorySize_ - kSymbolTableBytes) / 2);
             return static_cast<std::uint64_t>(kSymbolTableBytes) + 2ULL * roll(0, slotCount - 1);
         }
-        return 2ULL * roll(0, static_cast<std::uint32_t>(kSymbolTableBytes / 2 - 1));
+        const std::uint32_t slotCount = static_cast<std::uint32_t>(std::max<std::size_t>(1, memorySize_ / 2));
+        return 2ULL * roll(0, slotCount - 1);
     }
 
     Operand operand() {

@@ -45,16 +45,7 @@ bool parseRange(const std::string& key, const std::string& raw, std::uint64_t mi
     return true;
 }
 
-}  // namespace
-
-bool isValidMemorySize(std::size_t bytes) {
-    if (bytes < kMinMemoryBytes || bytes > kMaxMemoryBytes) {
-        return false;
-    }
-    return (bytes & (bytes - 1)) == 0;
-}
-
-bool parseMemorySize(const std::string& raw, std::size_t& out) {
+bool parseMemorySizeRange(const std::string& raw, std::size_t minBytes, std::size_t& out) {
     const std::string value = stripQuotes(raw);
     if (value.empty() || !std::all_of(value.begin(), value.end(),
                                       [](unsigned char c) { return std::isdigit(c); })) {
@@ -66,11 +57,24 @@ bool parseMemorySize(const std::string& raw, std::size_t& out) {
         if (parsed > kMaxMemoryBytes) return false;
     }
     const std::size_t bytes = static_cast<std::size_t>(parsed);
-    if (!isValidMemorySize(bytes)) {
+    if (bytes < minBytes || bytes > kMaxMemoryBytes || (bytes & (bytes - 1)) != 0) {
         return false;
     }
     out = bytes;
     return true;
+}
+
+}  // namespace
+
+bool isValidMemorySize(std::size_t bytes) {
+    if (bytes < kMinMemoryBytes || bytes > kMaxMemoryBytes) {
+        return false;
+    }
+    return (bytes & (bytes - 1)) == 0;
+}
+
+bool parseMemorySize(const std::string& raw, std::size_t& out) {
+    return parseMemorySizeRange(raw, kMinMemoryBytes, out);
 }
 
 std::string toString(SchedulerType type) {
@@ -127,26 +131,26 @@ bool loadConfig(const std::string& path, Config& out, std::string& error,
             if (!parseRange(key, value, 0, kMaxValue, config.delayPerExec, error)) return false;
             seen.insert("delay-per-exec");
         } else if (key == "max-overall-mem") {
-            if (!parseMemorySize(value, config.maxOverallMem)) {
-                error = "max-overall-mem must be a power of 2 in [64, 65536], got " + value + ".";
+            if (!parseMemorySizeRange(value, kMinConfigMemoryBytes, config.maxOverallMem)) {
+                error = "max-overall-mem must be a power of 2 in [8, 65536], got " + value + ".";
                 return false;
             }
             seen.insert("max-overall-mem");
         } else if (key == "mem-per-frame") {
-            if (!parseMemorySize(value, config.memPerFrame)) {
-                error = "mem-per-frame must be a power of 2 in [64, 65536], got " + value + ".";
+            if (!parseMemorySizeRange(value, kMinConfigMemoryBytes, config.memPerFrame)) {
+                error = "mem-per-frame must be a power of 2 in [8, 65536], got " + value + ".";
                 return false;
             }
             seen.insert("mem-per-frame");
         } else if (key == "min-mem-per-proc") {
-            if (!parseMemorySize(value, config.minMemPerProc)) {
-                error = "min-mem-per-proc must be a power of 2 in [64, 65536], got " + value + ".";
+            if (!parseMemorySizeRange(value, kMinConfigMemoryBytes, config.minMemPerProc)) {
+                error = "min-mem-per-proc must be a power of 2 in [8, 65536], got " + value + ".";
                 return false;
             }
             seen.insert("min-mem-per-proc");
         } else if (key == "max-mem-per-proc") {
-            if (!parseMemorySize(value, config.maxMemPerProc)) {
-                error = "max-mem-per-proc must be a power of 2 in [64, 65536], got " + value + ".";
+            if (!parseMemorySizeRange(value, kMinConfigMemoryBytes, config.maxMemPerProc)) {
+                error = "max-mem-per-proc must be a power of 2 in [8, 65536], got " + value + ".";
                 return false;
             }
             seen.insert("max-mem-per-proc");
