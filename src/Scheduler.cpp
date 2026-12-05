@@ -229,7 +229,7 @@ std::shared_ptr<Process> Scheduler::createProcessLocked(const std::string& name,
 }
 
 std::size_t Scheduler::rollBatchMemorySize() {
-    unsigned int loExp = 6;
+    unsigned int loExp = 3;
     while ((std::size_t{1} << loExp) < config_.minMemPerProc && loExp < 16) {
         ++loExp;
     }
@@ -274,9 +274,15 @@ void Scheduler::dispatchLocked() {
     for (std::size_t i = 0; i < cores_.size() && !ready_.empty() && activeCount < maxConcurrent; ++i) {
         CoreSlot& slot = cores_[i];
         if (slot.process) continue;
-        slot.process = ready_.front();
+        // Do not dispatch a batch/generated process whose required memory exceeds total RAM.
+        auto it = ready_.begin();
+        while (it != ready_.end() && !(*it)->isCustom() && (*it)->memorySize() > config_.maxOverallMem) {
+            ++it;
+        }
+        if (it == ready_.end()) break;
+        slot.process = *it;
         slot.quantumUsed = 0;
-        ready_.pop_front();
+        ready_.erase(it);
         slot.process->markDispatched(static_cast<int>(i));
         ++activeCount;
     }

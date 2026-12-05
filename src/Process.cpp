@@ -240,13 +240,19 @@ bool Process::readVar(std::uint8_t slot, MemoryManager& memory, std::uint16_t& o
         outVal = 0;
         return true;
     }
-    const std::uint64_t addr = static_cast<std::uint64_t>(slot) * 2ULL;
+    const std::size_t maxSlots = (!isCustom_ && memorySize_ < kSymbolTableBytes)
+                                     ? std::max<std::size_t>(1, memorySize_ / 2)
+                                     : kMaxVars;
+    const std::uint64_t addr = static_cast<std::uint64_t>(slot % maxSlots) * 2ULL;
     return memory.readUint16(id_, addr, outVal) == MemResult::Ok;
 }
 
 bool Process::writeVar(std::uint8_t slot, std::uint16_t value, MemoryManager& memory) {
     if (slot >= kMaxVars) return true;
-    const std::uint64_t addr = static_cast<std::uint64_t>(slot) * 2ULL;
+    const std::size_t maxSlots = (!isCustom_ && memorySize_ < kSymbolTableBytes)
+                                     ? std::max<std::size_t>(1, memorySize_ / 2)
+                                     : kMaxVars;
+    const std::uint64_t addr = static_cast<std::uint64_t>(slot % maxSlots) * 2ULL;
     return memory.writeUint16(id_, addr, value) == MemResult::Ok;
 }
 
