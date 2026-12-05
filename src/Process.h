@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <ctime>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,7 @@ public:
     const std::string& name() const { return name_; }
     std::size_t memorySize() const { return memorySize_; }
     std::time_t createdAt() const { return createdAt_; }
+    bool isCustom() const { return isCustom_; }
 
     ProcessInfo info() const;
     std::vector<std::string> logs() const;
@@ -55,6 +57,7 @@ private:
     };
 
     void load();
+    bool loadNextChunk();
     void executeNext(int core, std::uint64_t tick, MemoryManager& memory);
     void execute(const Instruction& ins, int core, std::uint64_t tick, MemoryManager& memory);
     bool readVar(std::uint8_t slot, MemoryManager& memory, std::uint16_t& outVal);
@@ -69,6 +72,7 @@ private:
     const std::time_t createdAt_;
     const std::uint64_t totalLines_;
     const std::uint32_t seed_;
+    const bool isCustom_ = false;
 
     mutable std::mutex mutex_;
     ProcessState state_ = ProcessState::Ready;
@@ -83,5 +87,7 @@ private:
     std::vector<Instruction> program_;
     std::vector<std::string> stringPool_;
     std::vector<Frame> frames_;
+    // Generated processes pull their program from here one top-level piece at a time.
+    std::optional<InstructionStream> stream_;
     bool loaded_ = false;
 };

@@ -25,8 +25,8 @@ struct MemoryStats {
     std::uint64_t numPagedOut = 0;
 };
 
-// Demand paging memory manager with pre-allocated emulated physical RAM and
-// backing store eviction.
+// Demand paging memory manager with pre-allocated emulated physical RAM,
+// LRU page replacement, and csopesy-backing-store.txt persistence.
 class MemoryManager {
 public:
     explicit MemoryManager(std::string backingStorePath = "csopesy-backing-store.txt");
@@ -40,6 +40,11 @@ public:
 
     std::size_t getProcessResidentBytes(int pid) const;
     MemoryStats getStats() const;
+
+    // Writes csopesy-backing-store.txt if pages moved since the last flush. Page faults
+    // never touch the file; the scheduler calls this periodically and on shutdown.
+    // The file write happens outside mutex_, so cores are not blocked by disk I/O.
+    void flushBackingStore();
 
 private:
     struct PageTableEntry {
@@ -59,7 +64,6 @@ private:
         std::string name;
         std::size_t memSize = 0;
         std::vector<PageTableEntry> pageTable;
-        std::vector<std::uint8_t> flatFallback; // Phase 0 stub storage; unused once demand paging is active
     };
 
     int ensurePageLoadedLocked(int pid, ProcessMemory& proc, std::size_t virtualPage);
@@ -67,6 +71,9 @@ private:
     void writeByteLocked(int pid, ProcessMemory& proc, std::uint64_t virtualAddr, std::uint8_t byte);
 
     mutable std::mutex mutex_;
+    // Serializes flushes so an older snapshot never overwrites a newer one.
+    // Lock order: flushMutex_ before mutex_.
+    std::mutex flushMutex_;
     std::size_t maxOverallMem_ = 0;
     std::size_t memPerFrame_ = 64;
     std::vector<std::uint8_t> ram_;

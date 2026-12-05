@@ -13,9 +13,18 @@ Entry File / Entry Class:
 
 Build Instructions (CMake + C++17):
 1. cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+   (On Windows with MinGW: cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release)
 2. cmake --build build --config Release
+
+Alternative Build (Windows MinGW g++):
+- Run build.bat to compile a standalone csopesy.exe.
 
 Run Instructions:
 1. Ensure config.txt is in the current working directory (or next to the executable).
-2. Run ./build/csopesy (or .\build\csopesy.exe on Windows).
-3. Type "initialize" to load config.txt and start the OS emulator.
+2. Run .\build\csopesy.exe (Windows CMake), .\csopesy.exe (build.bat), or ./build/csopesy (Linux/macOS).
+3. Type "initialize" at the root:\> prompt to load config.txt and start the OS emulator.
+4. Type "help" for the list of available commands, or "exit" to quit.
+
+Automated Tests (CMake):
+- .\build\memory_tests.exe
+- .\build\program_tests.exe
