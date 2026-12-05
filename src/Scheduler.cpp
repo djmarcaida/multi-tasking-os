@@ -74,7 +74,10 @@ std::shared_ptr<Process> Scheduler::find(const std::string& name) const {
 
 void Scheduler::startGenerating() {
     std::lock_guard<std::mutex> lock(mutex_);
-    ticksSinceBatch_ = 0;
+    // Spawn the first batch process on the next tick, then every batch period thereafter.
+    const std::uint64_t batchPeriod =
+        config_.batchProcessFreq == 1 ? 1 : config_.batchProcessFreq * 5;
+    ticksSinceBatch_ = batchPeriod > 0 ? batchPeriod - 1 : 0;
     generating_ = true;
 }
 
@@ -156,7 +159,9 @@ void Scheduler::clockLoop() {
             std::lock_guard<std::mutex> lock(mutex_);
             ++tick_;
             if (generating_) {
-                if (++ticksSinceBatch_ >= config_.batchProcessFreq) {
+                const std::uint64_t batchPeriod =
+                    config_.batchProcessFreq == 1 ? 1 : config_.batchProcessFreq * 5;
+                if (++ticksSinceBatch_ >= batchPeriod) {
                     ticksSinceBatch_ = 0;
                     createProcessLocked(nextGeneratedName(), rollBatchMemorySize());
                 }
